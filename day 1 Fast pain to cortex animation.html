@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fast Pain Pathway — Aδ Fiber Nociception</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap');
+
+  :root {
+    --bg: #0a0e17;
+    --panel: #111827;
+    --border: #1e293b;
+    --text: #e2e8f0;
+    --text-dim: #94a3b8;
+    --accent-na: #38bdf8;
+    --accent-ap: #facc15;
+    --accent-pain: #ef4444;
+    --accent-sp: #a855f7;
+    --accent-glu: #22c55e;
+    --accent-nerve: #f59e0b;
+    --accent-thalamus: #ec4899;
+    --accent-cortex: #6366f1;
+    --accent-synapse: #06b6d4;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'IBM Plex Sans', sans-serif;
+    overflow-x: hidden;
+  }
+
+  .header {
+    text-align: center;
+    padding: 30px 20px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .header h1 {
+    font-size: 1.6rem;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    background: linear-gradient(135deg, var(--accent-pain), var(--accent-na));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .header p {
+    font-size: 0.82rem;
+    color: var(--text-dim);
+    margin-top: 6px;
+    font-weight: 300;
+  }
+
+  .controls {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    padding: 16px;
+    flex-wrap: wrap;
+  }
+  .controls button {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 8px 18px;
+    border-radius: 6px;
+    font-family: inherit;
+    font-size: 0.8rem;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .controls button:hover { border-color: var(--accent-na); }
+  .controls button.active {
+    border-color: var(--accent-pain);
+    background: rgba(239,68,68,0.1);
+    color: var(--accent-pain);
+  }
+
+  .canvas-wrap {
+    width: 100%;
+    overflow-x: auto;
+    overflow-y: auto;
+    display: flex;
+    justify-content: center;
+    padding: 10px;
+  }
+
+  svg.main { min-width: 1100px; max-width: 1200px; height: auto; }
+
+  @keyframes pulse { 0%,100%{opacity:0.4} 50%{opacity:1} }
+  @keyframes dash { to { stroke-dashoffset: -40; } }
+  @keyframes ionFlow { 0%{opacity:0;transform:translateY(8px)} 50%{opacity:1;transform:translateY(0)} 100%{opacity:0;transform:translateY(-8px)} }
+  @keyframes blink { 0%,100%{opacity:0.3} 50%{opacity:1} }
+  @keyframes nailStrike {
+    0%,80% { transform: translateY(0); }
+    85% { transform: translateY(-3px); }
+    90% { transform: translateY(2px); }
+    95% { transform: translateY(-1px); }
+    100% { transform: translateY(0); }
+  }
+
+  .flow-line { stroke-dasharray: 8 6; animation: dash 1.2s linear infinite; }
+  .flow-line-up { stroke-dasharray: 8 6; animation: dash 1.2s linear infinite reverse; }
+
+  .paused .flow-line, .paused .flow-line-up { animation-play-state: paused; }
+
+  text { font-family: 'IBM Plex Sans', sans-serif; }
+  .label { font-size: 11px; fill: var(--text-dim); font-weight: 400; }
+  .label-bold { font-size: 11.5px; fill: var(--text); font-weight: 600; }
+  .label-sm { font-size: 9.5px; fill: var(--text-dim); font-weight: 400; }
+  .label-xs { font-size: 8px; fill: var(--text-dim); font-weight: 300; }
+  .label-accent { font-size: 10px; font-weight: 600; }
+  .title-region { font-size: 13px; font-weight: 700; letter-spacing: 0.5px; }
+
+  /* ====== ZOOM OVERLAY ====== */
+  .zoom-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    background: rgba(5,8,18,0.92);
+    backdrop-filter: blur(8px);
+    justify-content: center;
+    align-items: center;
+    cursor: pointer;
+  }
+  .zoom-overlay.open { display: flex; }
+  .zoom-inner {
+    position: relative;
+    width: min(94vw, 880px);
+    height: min(88vh, 700px);
+    cursor: default;
+  }
+  .zoom-close {
+    position: absolute;
+    top: -36px;
+    right: 0;
+    background: none;
+    border: 1px solid #334155;
+    color: #94a3b8;
+    font-size: 0.8rem;
+    padding: 4px 14px;
+    border-radius: 5px;
+    cursor: pointer;
+    font-family: inherit;
+    z-index: 10;
+  }
+  .zoom-close:hover { color: #fff; border-color: #ef4444; }
+  .zoom-hint {
+    position: absolute;
+    bottom: -30px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: #64748b;
+    font-size: 0.72rem;
+  }
+
+  /* Click-hint badge on spinal cord */
+  .click-badge {
+    cursor: pointer;
+  }
+  .click-badge:hover rect { stroke: #22d3ee; }
+  .click-badge:hover text { fill: #22d3ee; }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 16px;
+    padding: 16px 20px 30px;
+    border-top: 1px solid var(--border);
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.72rem;
+    color: var(--text-dim);
+  }
+  .legend-swatch { width: 12px; height: 12px; border-radius: 3px; }
+
+  .info-panel {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 0 20px 30px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 14px;
+  }
+  .info-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 16px;
+  }
+  .info-card h3 { font-size: 0.82rem; font-weight: 600; margin-bottom: 6px; }
+  .info-card p { font-size: 0.75rem; color: var(--text-dim); line-height: 1.5; }
+  .info-card .nt-tag {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    margin-right: 4px;
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>Fast Pain Pathway — Aδ Fiber Nociception</h1>
+  <p>Nail puncture → Free nerve ending → Dorsal horn synapse → Spinothalamic tract → Thalamus (VPL) → Somatosensory cortex</p>
+</div>
+
+<div class="controls">
+  <button id="btnPlay" class="active" onclick="toggleAnim()">⏸ Pause</button>
+</div>
+
+<div class="canvas-wrap" id="canvasWrap">
+<svg class="main" viewBox="0 0 1160 920" xmlns="http://www.w3.org/2000/svg">
+<defs>
+  <marker id="arrowR" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0,0 8,3 0,6" fill="#facc15" opacity="0.8"/></marker>
+  <marker id="arrowB" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0,0 8,3 0,6" fill="#38bdf8" opacity="0.8"/></marker>
+  <marker id="arrowW" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0,0 8,3 0,6" fill="#e2e8f0" opacity="0.6"/></marker>
+  <filter id="glow"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <filter id="glowSm"><feGaussianBlur stdDeviation="1.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+
+<!-- ========== SECTION 1: FOOT ========== -->
+<g id="foot-section">
+  <text x="155" y="870" text-anchor="middle" class="title-region" fill="#ef4444">① PERIPHERAL STIMULUS</text>
+  <text x="155" y="886" text-anchor="middle" class="label-sm">Plantar surface of foot</text>
+
+  <path d="M 90,840 Q 85,810 90,780 Q 95,750 105,730 L 115,720 Q 130,710 150,708 Q 170,710 185,720 L 200,735 Q 210,755 215,780 Q 220,810 215,840 Z" fill="#2d1f1a" stroke="#8b6f5e" stroke-width="1.5" opacity="0.9"/>
+  <ellipse cx="115" cy="710" rx="8" ry="6" fill="#2d1f1a" stroke="#8b6f5e" stroke-width="1"/>
+  <ellipse cx="135" cy="704" rx="9" ry="7" fill="#2d1f1a" stroke="#8b6f5e" stroke-width="1"/>
+  <ellipse cx="155" cy="703" rx="9" ry="7" fill="#2d1f1a" stroke="#8b6f5e" stroke-width="1"/>
+  <ellipse cx="175" cy="706" rx="8" ry="6" fill="#2d1f1a" stroke="#8b6f5e" stroke-width="1"/>
+  <ellipse cx="192" cy="714" rx="7" ry="5" fill="#2d1f1a" stroke="#8b6f5e" stroke-width="1"/>
+
+  <line x1="135" y1="790" x2="175" y2="790" stroke="#a0785e" stroke-width="0.5" opacity="0.6"/>
+  <text x="178" y="788" class="label-xs">Epidermis</text>
+  <line x1="135" y1="800" x2="175" y2="800" stroke="#7c5e4a" stroke-width="0.5" opacity="0.4"/>
+  <text x="178" y="803" class="label-xs">Dermis</text>
+
+  <g style="animation: nailStrike 4s ease-in-out infinite;">
+    <line x1="155" y1="845" x2="155" y2="793" stroke="#9ca3af" stroke-width="2.5" stroke-linecap="round"/>
+    <polygon points="150,793 155,778 160,793" fill="#d1d5db"/>
+    <circle cx="155" cy="847" r="5" fill="#6b7280" stroke="#9ca3af" stroke-width="1"/>
+  </g>
+  <text x="175" y="855" class="label-accent" fill="#ef4444">Nail (noxious stimulus)</text>
+
+  <g id="nociceptor">
+    <path d="M 155,780 L 155,790 Q 155,795 148,798 L 140,802" fill="none" stroke="#f59e0b" stroke-width="1.8" stroke-linecap="round"/>
+    <path d="M 155,790 Q 155,797 162,800 L 170,803" fill="none" stroke="#f59e0b" stroke-width="1.8" stroke-linecap="round"/>
+    <path d="M 155,787 Q 150,793 143,794" fill="none" stroke="#f59e0b" stroke-width="1.2" stroke-linecap="round"/>
+    <path d="M 155,787 Q 160,793 167,795" fill="none" stroke="#f59e0b" stroke-width="1.2" stroke-linecap="round"/>
+    <circle cx="140" cy="802" r="2.5" fill="#fbbf24" filter="url(#glowSm)"/>
+    <circle cx="170" cy="803" r="2.5" fill="#fbbf24" filter="url(#glowSm)"/>
+    <circle cx="143" cy="794" r="2" fill="#fbbf24" filter="url(#glowSm)"/>
+    <circle cx="167" cy="795" r="2" fill="#fbbf24" filter="url(#glowSm)"/>
+    <circle cx="155" cy="790" r="12" fill="none" stroke="#ef4444" stroke-width="1.5" opacity="0.6" style="animation: pulse 1s ease-in-out infinite;"/>
+    <circle cx="155" cy="790" r="18" fill="none" stroke="#ef4444" stroke-width="0.8" opacity="0.3" style="animation: pulse 1s ease-in-out infinite 0.3s;"/>
+  </g>
+  <text x="60" y="778" class="label-bold" fill="#fbbf24">Free Nerve Ending</text>
+  <text x="60" y="790" class="label-sm">(Aδ nociceptor)</text>
+  <text x="60" y="802" class="label-xs">Thinly myelinated</text>
+  <text x="60" y="812" class="label-xs">Conduction: 5–30 m/s</text>
+</g>
+
+<!-- ========== SECTION 2: ION CHANNEL INSET ========== -->
+<g id="ion-channel-section">
+  <rect x="230" y="700" width="200" height="180" rx="6" fill="#111827" stroke="#1e293b" stroke-width="1.5"/>
+  <text x="330" y="720" text-anchor="middle" class="title-region" fill="#38bdf8">② ION CHANNEL</text>
+  <text x="330" y="734" text-anchor="middle" class="label-xs">Voltage-gated Na⁺ channel (Nav1.7 / 1.8)</text>
+
+  <rect x="260" y="770" width="140" height="16" rx="2" fill="#1e3a5f" opacity="0.7"/>
+  <text x="255" y="768" class="label-xs" text-anchor="end">Extracellular</text>
+  <text x="255" y="800" class="label-xs" text-anchor="end">Intracellular</text>
+
+  <g opacity="0.4">
+    <circle cx="270" cy="773" r="3" fill="#60a5fa"/><line x1="270" y1="776" x2="270" y2="783" stroke="#60a5fa" stroke-width="1"/>
+    <circle cx="280" cy="773" r="3" fill="#60a5fa"/><line x1="280" y1="776" x2="280" y2="783" stroke="#60a5fa" stroke-width="1"/>
+    <circle cx="350" cy="773" r="3" fill="#60a5fa"/><line x1="350" y1="776" x2="350" y2="783" stroke="#60a5fa" stroke-width="1"/>
+    <circle cx="360" cy="773" r="3" fill="#60a5fa"/><line x1="360" y1="776" x2="360" y2="783" stroke="#60a5fa" stroke-width="1"/>
+    <circle cx="370" cy="773" r="3" fill="#60a5fa"/><line x1="370" y1="776" x2="370" y2="783" stroke="#60a5fa" stroke-width="1"/>
+    <circle cx="380" cy="773" r="3" fill="#60a5fa"/><line x1="380" y1="776" x2="380" y2="783" stroke="#60a5fa" stroke-width="1"/>
+    <circle cx="390" cy="773" r="3" fill="#60a5fa"/><line x1="390" y1="776" x2="390" y2="783" stroke="#60a5fa" stroke-width="1"/>
+  </g>
+
+  <path d="M 305,762 L 300,770 L 298,786 L 305,793" fill="none" stroke="#7dd3fc" stroke-width="3" stroke-linecap="round"/>
+  <path d="M 335,762 L 340,770 L 342,786 L 335,793" fill="none" stroke="#7dd3fc" stroke-width="3" stroke-linecap="round"/>
+  <line x1="310" y1="772" x2="330" y2="772" stroke="#38bdf8" stroke-width="1" stroke-dasharray="2 2"/>
+  <text x="320" y="769" text-anchor="middle" class="label-xs" fill="#38bdf8">Selectivity filter</text>
+  <text x="320" y="796" text-anchor="middle" class="label-xs" fill="#22c55e">OPEN</text>
+
+  <g>
+    <circle cx="315" cy="758" r="4" fill="#38bdf8" opacity="0.8">
+      <animate attributeName="cy" values="758;795" dur="1.2s" repeatCount="indefinite"/>
+      <animate attributeName="opacity" values="0;1;1;0" dur="1.2s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="325" cy="755" r="4" fill="#38bdf8" opacity="0.7">
+      <animate attributeName="cy" values="755;792" dur="1.2s" repeatCount="indefinite" begin="0.4s"/>
+      <animate attributeName="opacity" values="0;1;1;0" dur="1.2s" repeatCount="indefinite" begin="0.4s"/>
+    </circle>
+  </g>
+  <text x="305" y="752" class="label-xs" fill="#38bdf8">Na⁺</text>
+  <text x="335" y="750" class="label-xs" fill="#38bdf8">Na⁺</text>
+  <line x1="320" y1="750" x2="320" y2="762" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#arrowB)" opacity="0.7"/>
+  <text x="330" y="746" class="label-accent" fill="#38bdf8">Na⁺ INFLUX</text>
+  <text x="280" y="818" class="label-sm" fill="#facc15">→ Depolarization to threshold (−55mV)</text>
+  <text x="280" y="832" class="label-sm" fill="#facc15">→ Action potential generated!</text>
+
+  <polyline points="250,860 265,860 270,860 275,830 280,870 285,855 305,855 330,855" fill="none" stroke="#facc15" stroke-width="1.5" filter="url(#glowSm)"/>
+  <text x="340" y="858" class="label-xs" fill="#facc15">AP waveform</text>
+  <text x="275" y="825" class="label-xs" fill="#facc15">+30mV</text>
+  <text x="282" y="878" class="label-xs" fill="#facc15">−70mV</text>
+  <line x1="170" y1="790" x2="230" y2="778" stroke="#f59e0b" stroke-width="1" stroke-dasharray="4 3" opacity="0.5"/>
+</g>
+
+<!-- ========== SECTION 3: Aδ FIBER ========== -->
+<g id="peripheral-nerve">
+  <path d="M 155,780 L 155,490" fill="none" stroke="#f59e0b" stroke-width="4" opacity="0.3"/>
+  <g opacity="0.7">
+    <rect x="149" y="760" width="12" height="18" rx="4" fill="none" stroke="#fbbf24" stroke-width="1.5"/>
+    <rect x="149" y="730" width="12" height="18" rx="4" fill="none" stroke="#fbbf24" stroke-width="1.5"/>
+    <rect x="149" y="700" width="12" height="18" rx="4" fill="none" stroke="#fbbf24" stroke-width="1.5"/>
+    <rect x="149" y="670" width="12" height="18" rx="4" fill="none" stroke="#fbbf24" stroke-width="1.5"/>
+    <rect x="149" y="640" width="12" height="18" rx="4" fill="none" stroke="#fbbf24" stroke-width="1.5"/>
+    <rect x="149" y="610" width="12" height="18" rx="4" fill="none" stroke="#fbbf24" stroke-width="1.5"/>
+    <rect x="149" y="580" width="12" height="18" rx="4" fill="none" stroke="#fbbf24" stroke-width="1.5"/>
+    <rect x="149" y="550" width="12" height="18" rx="4" fill="none" stroke="#fbbf24" stroke-width="1.5"/>
+    <rect x="149" y="520" width="12" height="18" rx="4" fill="none" stroke="#fbbf24" stroke-width="1.5"/>
+  </g>
+  <text x="170" y="755" class="label-xs" fill="#fbbf24">Node of Ranvier</text>
+  <circle cx="155" cy="0" r="4" fill="#facc15" filter="url(#glowSm)">
+    <animate attributeName="cy" values="770;760;748;730;718;700;688;670;658;640;628;610;598;580;568;550;538;520;508;490" dur="2.5s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="1;0.5;1;0.5;1;0.5;1;0.5;1;0.5;1;0.5;1;0.5;1;0.5;1;0.5;1;1" dur="2.5s" repeatCount="indefinite"/>
+  </circle>
+  <text x="120" y="635" text-anchor="end" class="label-bold" fill="#f59e0b">Aδ Fiber</text>
+  <text x="120" y="648" text-anchor="end" class="label-xs">(1st-order neuron axon)</text>
+  <text x="120" y="660" text-anchor="end" class="label-xs">Saltatory conduction</text>
+  <line x1="140" y1="680" x2="140" y2="650" stroke="#facc15" stroke-width="1" marker-end="url(#arrowR)" opacity="0.6"/>
+</g>
+
+<!-- ========== SECTION 4: DRG ========== -->
+<g id="drg-section">
+  <text x="155" y="460" text-anchor="middle" class="title-region" fill="#f59e0b">③ DORSAL ROOT GANGLION</text>
+  <ellipse cx="155" cy="490" rx="45" ry="25" fill="#1c1710" stroke="#f59e0b" stroke-width="1.5" opacity="0.8"/>
+  <circle cx="155" cy="490" r="14" fill="#2a1f0a" stroke="#fbbf24" stroke-width="1.5"/>
+  <circle cx="155" cy="490" r="6" fill="#422006" stroke="#f59e0b" stroke-width="0.8"/>
+  <circle cx="153" cy="488" r="2" fill="#f59e0b" opacity="0.4"/>
+  <text x="205" y="488" class="label-sm" fill="#fbbf24">Cell body</text>
+  <text x="205" y="500" class="label-xs">(pseudo-unipolar neuron)</text>
+  <path d="M 155,504 L 155,520 Q 155,530 165,530 L 180,530" fill="none" stroke="#f59e0b" stroke-width="2"/>
+  <text x="185" y="534" class="label-xs">Central process →</text>
+</g>
+
+<!-- ========== SECTION 5: SPINAL CORD (with click-to-zoom) ========== -->
+<g id="spinal-cord" transform="translate(350, 220)" style="cursor:pointer" onclick="openZoom()">
+  <text x="120" y="-10" text-anchor="middle" class="title-region" fill="#94a3b8">④ DORSAL HORN SYNAPSE</text>
+
+  <!-- Click hint badge -->
+  <g class="click-badge">
+    <rect x="65" y="-22" width="110" height="18" rx="9" fill="rgba(6,182,212,0.12)" stroke="#06b6d4" stroke-width="0.8"/>
+    <text x="120" y="-10" text-anchor="middle" font-size="8.5" fill="#22d3ee" font-weight="500">🔍 Click to zoom in</text>
+  </g>
+
+  <!-- Spinal cord outline -->
+  <ellipse cx="120" cy="100" rx="130" ry="90" fill="#1a1a2e" stroke="#4b5563" stroke-width="2"/>
+  <!-- Gray matter butterfly -->
+  <path d="M 120,50 Q 90,60 70,45 Q 50,35 45,55 Q 40,75 55,90 Q 70,100 80,100 Q 90,100 100,95 L 120,100 L 140,95 Q 150,100 160,100 Q 170,100 185,90 Q 200,75 195,55 Q 190,35 170,45 Q 150,60 120,50 Z" fill="#374151" stroke="#6b7280" stroke-width="1" opacity="0.8"/>
+  <path d="M 120,50 Q 95,58 75,48 Q 58,40 52,55 Q 48,68 60,80 Q 75,90 90,92 L 120,95" fill="#3f3f5c" stroke="#6b7280" stroke-width="0.8" opacity="0.6"/>
+  <path d="M 120,50 Q 145,58 165,48 Q 182,40 188,55 Q 192,68 180,80 Q 165,90 150,92 L 120,95" fill="#3f3f5c" stroke="#6b7280" stroke-width="0.8" opacity="0.6"/>
+  <path d="M 90,100 Q 75,108 60,120 Q 50,130 60,140 Q 75,148 90,140 L 120,105" fill="#374151" stroke="#6b7280" stroke-width="0.8" opacity="0.5"/>
+  <path d="M 150,100 Q 165,108 180,120 Q 190,130 180,140 Q 165,148 150,140 L 120,105" fill="#374151" stroke="#6b7280" stroke-width="0.8" opacity="0.5"/>
+  <circle cx="120" cy="95" r="4" fill="#0f172a" stroke="#4b5563" stroke-width="0.8"/>
+
+  <!-- Lamina labels -->
+  <text x="42" y="48" class="label-xs" fill="#6b7280">Lamina I</text>
+  <text x="42" y="58" class="label-xs" fill="#6b7280">Lamina II</text>
+
+  <!-- 1st order afferent entering -->
+  <path d="M -80,30 Q -40,30 -10,40 Q 20,50 55,50" fill="none" stroke="#f59e0b" stroke-width="2.5" class="flow-line"/>
+  <circle r="4" fill="#facc15" filter="url(#glowSm)">
+    <animateMotion path="M -80,30 Q -40,30 -10,40 Q 20,50 55,50" dur="2s" repeatCount="indefinite"/>
+  </circle>
+  <text x="-90" y="27" class="label-bold" fill="#f59e0b">1st Order Neuron</text>
+  <text x="-90" y="39" class="label-sm">(Aδ afferent terminal)</text>
+
+  <!-- Presynaptic bouton (simplified for overview) -->
+  <ellipse cx="68" cy="52" rx="16" ry="10" fill="#422006" stroke="#fbbf24" stroke-width="1.5"/>
+  <circle cx="60" cy="48" r="3" fill="#7c3aed" opacity="0.7"/>
+  <circle cx="66" cy="46" r="3" fill="#7c3aed" opacity="0.6"/>
+  <circle cx="74" cy="48" r="2.5" fill="none" stroke="#22c55e" stroke-width="0.8"/>
+  <circle cx="78" cy="52" r="2.5" fill="none" stroke="#22c55e" stroke-width="0.8"/>
+
+  <!-- Mini synapse indicators -->
+  <circle cx="65" cy="62" r="2" fill="#a855f7" opacity="0">
+    <animate attributeName="cy" values="58;72" dur="1.6s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0;1;1;0" dur="1.6s" repeatCount="indefinite"/>
+  </circle>
+  <circle cx="75" cy="62" r="2" fill="#22c55e" opacity="0">
+    <animate attributeName="cy" values="58;72" dur="1.2s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0;1;1;0" dur="1.2s" repeatCount="indefinite"/>
+  </circle>
+
+  <!-- 2nd order neuron -->
+  <circle cx="70" cy="110" r="12" fill="#0c4a6e" stroke="#06b6d4" stroke-width="1.5"/>
+  <circle cx="70" cy="110" r="5" fill="#164e63" stroke="#22d3ee" stroke-width="0.8"/>
+  <line x1="70" y1="98" x2="70" y2="75" stroke="#06b6d4" stroke-width="1.5"/>
+  <text x="88" y="113" class="label-bold" fill="#06b6d4">2nd Order Neuron</text>
+
+  <!-- Decussation -->
+  <path d="M 70,122 L 70,140 Q 70,155 90,160 Q 120,168 150,160 Q 170,155 170,140 L 170,120" fill="none" stroke="#06b6d4" stroke-width="2" class="flow-line"/>
+  <circle r="4" fill="#22d3ee" filter="url(#glowSm)">
+    <animateMotion path="M 70,122 L 70,140 Q 70,155 90,160 Q 120,168 150,160 Q 170,155 170,140 L 170,120" dur="2.5s" repeatCount="indefinite"/>
+  </circle>
+  <text x="120" y="178" text-anchor="middle" class="label-bold" fill="#06b6d4">DECUSSATION</text>
+  <text x="120" y="190" text-anchor="middle" class="label-xs">(anterior white commissure)</text>
+  <text x="185" y="118" class="label-sm" fill="#ec4899">→ Contralateral</text>
+  <text x="185" y="130" class="label-sm" fill="#ec4899">anterolateral column</text>
+</g>
+
+<!-- ========== SECTION 5B: SPINOTHALAMIC TRACT ========== -->
+<g id="spinothalamic">
+  <path d="M 520,340 L 520,300 Q 520,270 540,250 L 560,230 Q 580,210 580,180 L 580,120" fill="none" stroke="#ec4899" stroke-width="3" class="flow-line-up" opacity="0.7"/>
+  <circle r="5" fill="#ec4899" filter="url(#glow)">
+    <animateMotion path="M 520,340 L 520,300 Q 520,270 540,250 L 560,230 Q 580,210 580,180 L 580,120" dur="3s" repeatCount="indefinite"/>
+  </circle>
+  <ellipse cx="580" cy="115" rx="30" ry="15" fill="#1a1a2e" stroke="#4b5563" stroke-width="1" opacity="0.5"/>
+  <text x="580" y="118" text-anchor="middle" class="label-xs">Brainstem</text>
+  <text x="545" y="270" text-anchor="end" class="title-region" fill="#ec4899">⑤ SPINOTHALAMIC</text>
+  <text x="545" y="283" text-anchor="end" class="label-sm" fill="#ec4899">TRACT</text>
+  <text x="545" y="296" text-anchor="end" class="label-xs">(Lateral spinothalamic)</text>
+  <text x="545" y="308" text-anchor="end" class="label-xs">Ascending contralaterally</text>
+</g>
+
+<!-- ========== SECTION 6: THALAMUS ========== -->
+<g id="thalamus">
+  <text x="720" y="50" text-anchor="middle" class="title-region" fill="#ec4899">⑥ THALAMUS</text>
+  <ellipse cx="720" cy="90" rx="60" ry="35" fill="#1c1020" stroke="#ec4899" stroke-width="1.5"/>
+  <ellipse cx="700" cy="95" rx="22" ry="16" fill="#3b0a45" stroke="#f472b6" stroke-width="1.2"/>
+  <text x="700" y="93" text-anchor="middle" font-size="8" fill="#f9a8d4" font-weight="600">VPL</text>
+  <text x="700" y="102" text-anchor="middle" font-size="6" fill="#f9a8d4">nucleus</text>
+  <ellipse cx="740" cy="82" rx="15" ry="10" fill="none" stroke="#6b7280" stroke-width="0.5" opacity="0.3"/>
+  <ellipse cx="735" cy="100" rx="12" ry="8" fill="none" stroke="#6b7280" stroke-width="0.5" opacity="0.3"/>
+  <path d="M 580,120 Q 590,100 640,95 L 678,95" fill="none" stroke="#ec4899" stroke-width="2" class="flow-line-up"/>
+  <circle r="4" fill="#ec4899" filter="url(#glowSm)">
+    <animateMotion path="M 580,120 Q 590,100 640,95 L 678,95" dur="1.5s" repeatCount="indefinite"/>
+  </circle>
+  <text x="720" y="138" text-anchor="middle" class="label-sm">Ventral Posterolateral nucleus</text>
+  <text x="720" y="150" text-anchor="middle" class="label-xs">(3rd-order neuron relay)</text>
+  <circle cx="700" cy="95" r="5" fill="#581c87" stroke="#d946ef" stroke-width="1"/>
+
+  <!-- Output to cortex -->
+  <path d="M 720,55 Q 720,40 750,35 Q 830,20 870,35 Q 920,50 940,80" fill="none" stroke="#6366f1" stroke-width="2.5" class="flow-line-up"/>
+  <circle r="5" fill="#818cf8" filter="url(#glow)">
+    <animateMotion path="M 720,55 Q 720,40 750,35 Q 830,20 870,35 Q 920,50 940,80" dur="2s" repeatCount="indefinite"/>
+  </circle>
+  <text x="830" y="25" text-anchor="middle" class="label-sm" fill="#6366f1">Thalamocortical radiation</text>
+  <text x="830" y="37" text-anchor="middle" class="label-xs">(internal capsule)</text>
+</g>
+
+<!-- ========== SECTION 7: CORTEX WITH LATERAL HOMUNCULUS ========== -->
+<g id="cortex">
+  <text x="1000" y="50" text-anchor="middle" class="title-region" fill="#6366f1">⑦ SOMATOSENSORY CORTEX</text>
+  <text x="1000" y="64" text-anchor="middle" class="label-sm" fill="#818cf8">Primary (S1) — Postcentral Gyrus, Brodmann 3,1,2</text>
+
+  <!-- Brain lateral outline -->
+  <path d="M 870,90 Q 860,80 865,110 Q 870,140 875,170 Q 880,210 895,240
+           Q 920,280 960,300 Q 1000,310 1040,300 Q 1080,280 1105,245
+           Q 1125,210 1135,170 Q 1140,130 1130,100 Q 1115,75 1090,68
+           Q 1060,60 1030,58 Q 990,58 960,65 Q 930,72 905,82 Z"
+        fill="#1a1530" stroke="#4c1d95" stroke-width="1.5"/>
+
+  <!-- Sulci / gyri texture -->
+  <path d="M 880,110 Q 920,100 960,108 Q 1000,118 1040,108 Q 1070,100 1100,105 Q 1120,112 1130,120" fill="none" stroke="#5b21b6" stroke-width="0.8" opacity="0.35"/>
+  <path d="M 878,145 Q 910,138 950,148 Q 990,158 1030,148 Q 1065,138 1095,145 Q 1115,155 1128,165" fill="none" stroke="#5b21b6" stroke-width="0.8" opacity="0.35"/>
+  <path d="M 882,180 Q 915,172 950,182 Q 985,192 1020,182 Q 1055,172 1090,182 Q 1115,192 1130,200" fill="none" stroke="#5b21b6" stroke-width="0.8" opacity="0.35"/>
+  <path d="M 890,215 Q 920,208 955,218 Q 990,228 1025,218 Q 1060,208 1090,218 Q 1110,225 1120,235" fill="none" stroke="#5b21b6" stroke-width="0.8" opacity="0.35"/>
+
+  <!-- Central sulcus -->
+  <path d="M 935,72 Q 930,120 932,170 Q 935,220 945,265 Q 950,285 958,298" fill="none" stroke="#7c3aed" stroke-width="2.2" stroke-dasharray="5 3"/>
+  <text x="917" y="74" text-anchor="end" class="label-xs" fill="#a78bfa">Central</text>
+  <text x="917" y="83" text-anchor="end" class="label-xs" fill="#a78bfa">sulcus</text>
+
+  <!-- Postcentral gyrus strip highlight -->
+  <path d="M 940,74 Q 952,72 958,88 Q 962,120 960,160 Q 956,200 958,240 Q 960,270 968,298"
+        fill="none" stroke="#818cf8" stroke-width="4" opacity="0.2"/>
+
+  <!-- ===== LATERAL HOMUNCULUS FIGURES ===== -->
+  <!-- These are the classic distorted body parts draped over the postcentral gyrus surface -->
+  <!-- From superior (medial/top) → inferior (lateral/bottom): genitals, foot, leg, trunk, arm, hand, face, lips, tongue -->
+
+  <!-- Homunculus guide line along gyrus surface -->
+  <!-- Each body part is positioned along the postcentral gyrus from top to bottom -->
+
+  <!-- FOOT (at the top / superior — highlighted!) -->
+  <g id="homunculus-foot" style="animation: blink 2s ease-in-out infinite;">
+    <!-- Foot shape on the gyrus surface -->
+    <path d="M 950,76 L 946,72 Q 944,68 948,64 Q 952,61 957,62 L 962,65 Q 965,68 963,72 L 959,76"
+          fill="rgba(239,68,68,0.5)" stroke="#ef4444" stroke-width="1.5"/>
+    <!-- Toes -->
+    <circle cx="948" cy="62" r="1.5" fill="#ef4444"/>
+    <circle cx="952" cy="60" r="1.8" fill="#ef4444"/>
+    <circle cx="957" cy="60" r="1.8" fill="#ef4444"/>
+    <circle cx="961" cy="62" r="1.5" fill="#ef4444"/>
+    <!-- Label -->
+    <text x="975" y="67" class="label-accent" fill="#ef4444" font-size="9" font-weight="700">FOOT ⚡</text>
+    <text x="975" y="77" class="label-xs" fill="#fca5a5">(superior — medial wall)</text>
+    <!-- Pain arrival glow -->
+    <circle cx="955" cy="70" r="10" fill="none" stroke="#ef4444" stroke-width="1.5" opacity="0.5" style="animation: pulse 1.2s ease-in-out infinite;"/>
+    <circle cx="955" cy="70" r="16" fill="none" stroke="#ef4444" stroke-width="0.7" opacity="0.2" style="animation: pulse 1.2s ease-in-out infinite 0.4s;"/>
+  </g>
+
+  <!-- LEG -->
+  <g opacity="0.55">
+    <path d="M 953,82 Q 948,90 947,100 Q 946,108 950,112" fill="none" stroke="#94a3b8" stroke-width="3" stroke-linecap="round"/>
+    <text x="963" y="100" class="label-xs" fill="#6b7280">Leg</text>
+  </g>
+
+  <!-- TRUNK (small representation) -->
+  <g opacity="0.45">
+    <rect x="950" y="118" width="6" height="14" rx="2" fill="none" stroke="#94a3b8" stroke-width="1.2"/>
+    <text x="963" y="128" class="label-xs" fill="#6b7280">Trunk</text>
+  </g>
+
+  <!-- ARM -->
+  <g opacity="0.5">
+    <path d="M 953,140 Q 948,148 946,158 Q 945,165 948,170" fill="none" stroke="#94a3b8" stroke-width="3" stroke-linecap="round"/>
+    <text x="963" y="158" class="label-xs" fill="#6b7280">Arm</text>
+  </g>
+
+  <!-- HAND (larger — disproportionate as in real homunculus) -->
+  <g opacity="0.6">
+    <!-- Palm -->
+    <path d="M 950,178 Q 946,185 948,195 Q 950,202 955,205" fill="none" stroke="#94a3b8" stroke-width="2" stroke-linecap="round"/>
+    <!-- Fingers (disproportionately large) -->
+    <line x1="948" y1="190" x2="940" y2="184" stroke="#94a3b8" stroke-width="1.5" stroke-linecap="round"/>
+    <line x1="947" y1="193" x2="938" y2="189" stroke="#94a3b8" stroke-width="1.5" stroke-linecap="round"/>
+    <line x1="947" y1="196" x2="938" y2="194" stroke="#94a3b8" stroke-width="1.5" stroke-linecap="round"/>
+    <line x1="948" y1="199" x2="940" y2="199" stroke="#94a3b8" stroke-width="1.5" stroke-linecap="round"/>
+    <line x1="950" y1="201" x2="944" y2="205" stroke="#94a3b8" stroke-width="1.2" stroke-linecap="round"/>
+    <text x="963" y="195" class="label-xs" fill="#6b7280">Hand</text>
+    <text x="963" y="204" class="label-xs" fill="#475569">(large area)</text>
+  </g>
+
+  <!-- FACE -->
+  <g opacity="0.55">
+    <!-- Head oval -->
+    <ellipse cx="958" cy="225" rx="8" ry="11" fill="none" stroke="#94a3b8" stroke-width="1.2"/>
+    <!-- Eye dots -->
+    <circle cx="955" cy="222" r="1" fill="#94a3b8"/>
+    <circle cx="961" cy="222" r="1" fill="#94a3b8"/>
+    <!-- Nose -->
+    <line x1="958" y1="224" x2="958" y2="227" stroke="#94a3b8" stroke-width="0.8"/>
+    <text x="973" y="226" class="label-xs" fill="#6b7280">Face</text>
+  </g>
+
+  <!-- LIPS (disproportionately large) -->
+  <g opacity="0.6">
+    <path d="M 950,244 Q 955,240 963,240 Q 970,240 975,244 Q 970,249 963,249 Q 955,249 950,244 Z"
+          fill="none" stroke="#94a3b8" stroke-width="1.5"/>
+    <text x="980" y="247" class="label-xs" fill="#6b7280">Lips</text>
+    <text x="980" y="256" class="label-xs" fill="#475569">(large area)</text>
+  </g>
+
+  <!-- TONGUE (disproportionately large, at bottom) -->
+  <g opacity="0.5">
+    <path d="M 958,264 Q 954,272 956,280 Q 958,286 964,286 Q 968,284 968,278 Q 968,270 964,264 Z"
+          fill="none" stroke="#94a3b8" stroke-width="1.3"/>
+    <text x="975" y="278" class="label-xs" fill="#6b7280">Tongue</text>
+  </g>
+
+  <!-- Bracket showing somatotopic gradient -->
+  <line x1="940" y1="64" x2="940" y2="288" stroke="#4c1d95" stroke-width="0.7" stroke-dasharray="3 3" opacity="0.4"/>
+  <text x="937" y="175" text-anchor="end" class="label-xs" fill="#7c3aed" transform="rotate(-90,937,175)">← Superior (medial)          Inferior (lateral) →</text>
+
+  <!-- Pain perception box -->
+  <rect x="1010" y="72" width="120" height="46" rx="6" fill="rgba(239,68,68,0.08)" stroke="#ef4444" stroke-width="1" stroke-dasharray="4 2"/>
+  <text x="1070" y="88" text-anchor="middle" font-size="9" fill="#ef4444" font-weight="700">⚡ PAIN PERCEIVED</text>
+  <text x="1070" y="100" text-anchor="middle" class="label-xs" fill="#fca5a5">Sharp, well-localized</text>
+  <text x="1070" y="110" text-anchor="middle" class="label-xs" fill="#fca5a5">fast pain (Aδ mediated)</text>
+
+  <!-- Input arrow arriving at foot region -->
+  <path d="M 940,80 L 948,74" fill="none" stroke="#6366f1" stroke-width="2" marker-end="url(#arrowW)"/>
+</g>
+
+</svg>
+</div>
+
+<!-- ===================================================================== -->
+<!-- ZOOM OVERLAY — Detailed Dorsal Horn Synapse -->
+<!-- ===================================================================== -->
+<div class="zoom-overlay" id="zoomOverlay" onclick="closeZoom(event)">
+  <div class="zoom-inner" onclick="event.stopPropagation()">
+    <button class="zoom-close" onclick="closeZoom(event)">✕ Close</button>
+    <svg viewBox="0 0 860 680" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" style="background:#0d1117;border-radius:10px;border:1px solid #1e293b;">
+    <defs>
+      <marker id="zA" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0,0 8,3 0,6" fill="#facc15" opacity="0.8"/></marker>
+      <marker id="zC" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0,0 8,3 0,6" fill="#22d3ee" opacity="0.8"/></marker>
+      <filter id="zGlow"><feGaussianBlur stdDeviation="2.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    </defs>
+
+    <text x="430" y="30" text-anchor="middle" font-size="16" fill="#e2e8f0" font-weight="700" font-family="IBM Plex Sans">Dorsal Horn Synapse — Detailed View</text>
+    <text x="430" y="48" text-anchor="middle" font-size="10" fill="#64748b" font-family="IBM Plex Sans">1st-order Aδ terminal → Neurotransmitter release → 2nd-order projection neuron</text>
+
+    <!-- ====== PRESYNAPTIC TERMINAL (large bouton) ====== -->
+    <rect x="100" y="70" width="620" height="200" rx="20" fill="#1c1408" stroke="#b45309" stroke-width="2.5"/>
+    <text x="410" y="95" text-anchor="middle" font-size="13" fill="#fbbf24" font-weight="700" font-family="IBM Plex Sans">PRESYNAPTIC TERMINAL (1st-order Aδ afferent bouton)</text>
+
+    <!-- Mitochondria -->
+    <ellipse cx="180" cy="140" rx="30" ry="14" fill="#1a0f00" stroke="#92400e" stroke-width="1.5"/>
+    <path d="M 158,140 Q 165,132 175,140 Q 185,148 195,140 Q 202,133 200,140" fill="none" stroke="#92400e" stroke-width="0.8" opacity="0.6"/>
+    <text x="180" y="162" text-anchor="middle" font-size="8" fill="#b45309" font-family="IBM Plex Sans">Mitochondrion</text>
+    <text x="180" y="172" text-anchor="middle" font-size="7" fill="#78350f" font-family="IBM Plex Sans">(ATP for vesicle cycling)</text>
+
+    <!-- ===== SUBSTANCE P VESICLES (large dense-core) ===== -->
+    <g id="sp-vesicles">
+      <text x="330" y="120" text-anchor="middle" font-size="11" fill="#c084fc" font-weight="700" font-family="IBM Plex Sans">SUBSTANCE P</text>
+      <text x="330" y="133" text-anchor="middle" font-size="8.5" fill="#a78bfa" font-family="IBM Plex Sans">Large dense-core vesicles (LDCVs)</text>
+      <text x="330" y="145" text-anchor="middle" font-size="7.5" fill="#7c3aed" font-family="IBM Plex Sans">Neuropeptide — 11 amino acids</text>
+
+      <!-- Vesicles -->
+      <circle cx="290" cy="180" r="14" fill="#4c1d95" stroke="#a855f7" stroke-width="2"/>
+      <circle cx="290" cy="180" r="8" fill="#6d28d9" opacity="0.6"/>
+      <text x="290" y="183" text-anchor="middle" font-size="6" fill="#e9d5ff" font-weight="600" font-family="IBM Plex Sans">SP</text>
+
+      <circle cx="330" cy="190" r="14" fill="#4c1d95" stroke="#a855f7" stroke-width="2"/>
+      <circle cx="330" cy="190" r="8" fill="#6d28d9" opacity="0.6"/>
+      <text x="330" y="193" text-anchor="middle" font-size="6" fill="#e9d5ff" font-weight="600" font-family="IBM Plex Sans">SP</text>
+
+      <circle cx="370" cy="178" r="14" fill="#4c1d95" stroke="#a855f7" stroke-width="2"/>
+      <circle cx="370" cy="178" r="8" fill="#6d28d9" opacity="0.6"/>
+      <text x="370" y="181" text-anchor="middle" font-size="6" fill="#e9d5ff" font-weight="600" font-family="IBM Plex Sans">SP</text>
+
+      <!-- Moving toward membrane -->
+      <circle cx="310" cy="220" r="10" fill="#4c1d95" stroke="#a855f7" stroke-width="1.5" opacity="0.7">
+        <animate attributeName="cy" values="210;245" dur="2.5s" repeatCount="indefinite"/>
+        <animate attributeName="opacity" values="0.8;0.8;0.3" dur="2.5s" repeatCount="indefinite"/>
+      </circle>
+      <circle cx="350" cy="215" r="10" fill="#4c1d95" stroke="#a855f7" stroke-width="1.5" opacity="0.7">
+        <animate attributeName="cy" values="215;248" dur="2.8s" repeatCount="indefinite" begin="0.6s"/>
+        <animate attributeName="opacity" values="0.8;0.8;0.3" dur="2.8s" repeatCount="indefinite" begin="0.6s"/>
+      </circle>
+    </g>
+
+    <!-- ===== GLUTAMATE VESICLES (small clear) ===== -->
+    <g id="glu-vesicles">
+      <text x="580" y="120" text-anchor="middle" font-size="11" fill="#4ade80" font-weight="700" font-family="IBM Plex Sans">GLUTAMATE</text>
+      <text x="580" y="133" text-anchor="middle" font-size="8.5" fill="#86efac" font-family="IBM Plex Sans">Small clear synaptic vesicles (SSVs)</text>
+      <text x="580" y="145" text-anchor="middle" font-size="7.5" fill="#22c55e" font-family="IBM Plex Sans">Excitatory amino acid — primary fast NT</text>
+
+      <!-- Vesicles -->
+      <circle cx="540" cy="175" r="10" fill="none" stroke="#22c55e" stroke-width="2"/>
+      <text x="540" y="178" text-anchor="middle" font-size="5.5" fill="#86efac" font-weight="600" font-family="IBM Plex Sans">Glu</text>
+
+      <circle cx="575" cy="182" r="10" fill="none" stroke="#22c55e" stroke-width="2"/>
+      <text x="575" y="185" text-anchor="middle" font-size="5.5" fill="#86efac" font-weight="600" font-family="IBM Plex Sans">Glu</text>
+
+      <circle cx="610" cy="172" r="10" fill="none" stroke="#22c55e" stroke-width="2"/>
+      <text x="610" y="175" text-anchor="middle" font-size="5.5" fill="#86efac" font-weight="600" font-family="IBM Plex Sans">Glu</text>
+
+      <circle cx="590" cy="200" r="10" fill="none" stroke="#22c55e" stroke-width="2"/>
+      <text x="590" y="203" text-anchor="middle" font-size="5.5" fill="#86efac" font-weight="600" font-family="IBM Plex Sans">Glu</text>
+
+      <!-- Moving toward membrane -->
+      <circle cx="560" cy="220" r="8" fill="none" stroke="#22c55e" stroke-width="1.5" opacity="0.8">
+        <animate attributeName="cy" values="215;250" dur="1.8s" repeatCount="indefinite"/>
+        <animate attributeName="opacity" values="0.9;0.9;0.2" dur="1.8s" repeatCount="indefinite"/>
+      </circle>
+      <circle cx="600" cy="218" r="8" fill="none" stroke="#22c55e" stroke-width="1.5" opacity="0.8">
+        <animate attributeName="cy" values="218;252" dur="2s" repeatCount="indefinite" begin="0.4s"/>
+        <animate attributeName="opacity" values="0.9;0.9;0.2" dur="2s" repeatCount="indefinite" begin="0.4s"/>
+      </circle>
+    </g>
+
+    <!-- Ca²⁺ note -->
+    <text x="460" y="230" text-anchor="middle" font-size="8" fill="#fbbf24" font-family="IBM Plex Sans">Ca²⁺ influx triggers vesicle exocytosis</text>
+    <text x="460" y="242" text-anchor="middle" font-size="7" fill="#92400e" font-family="IBM Plex Sans">via voltage-gated Ca²⁺ channels (N-type / P/Q-type)</text>
+
+    <!-- ====== PRESYNAPTIC MEMBRANE ====== -->
+    <rect x="80" y="260" width="700" height="14" rx="3" fill="#3b2508" opacity="0.9"/>
+    <text x="55" y="270" text-anchor="end" font-size="8" fill="#b45309" font-family="IBM Plex Sans">Presynaptic</text>
+    <text x="55" y="280" text-anchor="end" font-size="8" fill="#b45309" font-family="IBM Plex Sans">membrane</text>
+
+    <!-- Exocytosis animations — SP -->
+    <g>
+      <circle cx="320" cy="268" r="6" fill="#a855f7" opacity="0">
+        <animate attributeName="cy" values="264;310" dur="2.2s" repeatCount="indefinite"/>
+        <animate attributeName="opacity" values="0;1;1;0.8;0" dur="2.2s" repeatCount="indefinite"/>
+        <animate attributeName="r" values="6;4;3;3;2" dur="2.2s" repeatCount="indefinite"/>
+      </circle>
+      <circle cx="345" cy="268" r="5" fill="#a855f7" opacity="0">
+        <animate attributeName="cy" values="264;315" dur="2.6s" repeatCount="indefinite" begin="0.8s"/>
+        <animate attributeName="opacity" values="0;1;1;0.8;0" dur="2.6s" repeatCount="indefinite" begin="0.8s"/>
+      </circle>
+      <text x="333" y="295" text-anchor="middle" font-size="7" fill="#c084fc" font-family="IBM Plex Sans" opacity="0.7">SP released</text>
+    </g>
+
+    <!-- Exocytosis animations — Glutamate -->
+    <g>
+      <circle cx="560" cy="268" r="5" fill="#22c55e" opacity="0">
+        <animate attributeName="cy" values="264;312" dur="1.6s" repeatCount="indefinite"/>
+        <animate attributeName="opacity" values="0;1;1;0.8;0" dur="1.6s" repeatCount="indefinite"/>
+      </circle>
+      <circle cx="585" cy="268" r="5" fill="#22c55e" opacity="0">
+        <animate attributeName="cy" values="264;308" dur="1.4s" repeatCount="indefinite" begin="0.3s"/>
+        <animate attributeName="opacity" values="0;1;1;0.8;0" dur="1.4s" repeatCount="indefinite" begin="0.3s"/>
+      </circle>
+      <circle cx="610" cy="268" r="5" fill="#22c55e" opacity="0">
+        <animate attributeName="cy" values="264;315" dur="1.8s" repeatCount="indefinite" begin="0.7s"/>
+        <animate attributeName="opacity" values="0;1;1;0.8;0" dur="1.8s" repeatCount="indefinite" begin="0.7s"/>
+      </circle>
+      <text x="585" y="295" text-anchor="middle" font-size="7" fill="#86efac" font-family="IBM Plex Sans" opacity="0.7">Glu released</text>
+    </g>
+
+    <!-- ====== SYNAPTIC CLEFT ====== -->
+    <rect x="80" y="274" width="700" height="50" rx="0" fill="#060d14" opacity="0.5"/>
+    <text x="430" y="305" text-anchor="middle" font-size="9" fill="#22d3ee" font-weight="600" font-family="IBM Plex Sans">SYNAPTIC CLEFT  (~20–40 nm)</text>
+
+    <!-- ====== POSTSYNAPTIC MEMBRANE ====== -->
+    <rect x="80" y="324" width="700" height="14" rx="3" fill="#0c2d4a" opacity="0.9"/>
+    <text x="55" y="334" text-anchor="end" font-size="8" fill="#0ea5e9" font-family="IBM Plex Sans">Postsynaptic</text>
+    <text x="55" y="344" text-anchor="end" font-size="8" fill="#0ea5e9" font-family="IBM Plex Sans">membrane</text>
+
+    <!-- ====== NK1 RECEPTOR (Substance P receptor) ====== -->
+    <g id="nk1-receptor">
+      <rect x="250" y="316" width="70" height="30" rx="6" fill="#3b0764" stroke="#a855f7" stroke-width="2.5"/>
+      <!-- 7-TM representation (G-protein coupled) -->
+      <line x1="260" y1="320" x2="260" y2="342" stroke="#c084fc" stroke-width="2" opacity="0.5"/>
+      <line x1="268" y1="320" x2="268" y2="342" stroke="#c084fc" stroke-width="2" opacity="0.5"/>
+      <line x1="276" y1="320" x2="276" y2="342" stroke="#c084fc" stroke-width="2" opacity="0.5"/>
+      <line x1="284" y1="320" x2="284" y2="342" stroke="#c084fc" stroke-width="2" opacity="0.5"/>
+      <line x1="292" y1="320" x2="292" y2="342" stroke="#c084fc" stroke-width="2" opacity="0.5"/>
+      <line x1="300" y1="320" x2="300" y2="342" stroke="#c084fc" stroke-width="2" opacity="0.5"/>
+      <line x1="308" y1="320" x2="308" y2="342" stroke="#c084fc" stroke-width="2" opacity="0.5"/>
+
+      <text x="285" y="333" text-anchor="middle" font-size="10" fill="#e9d5ff" font-weight="700" font-family="IBM Plex Sans">NK1</text>
+
+      <!-- G-protein underneath -->
+      <path d="M 265,346 Q 265,360 275,362 Q 285,364 295,362 Q 305,360 305,346"
+            fill="none" stroke="#7c3aed" stroke-width="1.5"/>
+      <text x="285" y="358" text-anchor="middle" font-size="6" fill="#a78bfa" font-family="IBM Plex Sans">Gαq/11</text>
+
+      <!-- Labels -->
+      <text x="285" y="385" text-anchor="middle" font-size="9" fill="#c084fc" font-weight="600" font-family="IBM Plex Sans">NK1 Receptor</text>
+      <text x="285" y="397" text-anchor="middle" font-size="7.5" fill="#a78bfa" font-family="IBM Plex Sans">(Neurokinin-1)</text>
+      <text x="285" y="410" text-anchor="middle" font-size="7" fill="#7c3aed" font-family="IBM Plex Sans">G-protein coupled (7-TM)</text>
+      <text x="285" y="423" text-anchor="middle" font-size="7" fill="#7c3aed" font-family="IBM Plex Sans">→ PLC → IP₃ + DAG pathway</text>
+      <text x="285" y="436" text-anchor="middle" font-size="7" fill="#7c3aed" font-family="IBM Plex Sans">Slow, modulatory excitation</text>
+      <text x="285" y="449" text-anchor="middle" font-size="7" fill="#7c3aed" font-family="IBM Plex Sans">Enhances &amp; prolongs pain signal</text>
+
+      <!-- Binding arrow -->
+      <text x="285" y="310" text-anchor="middle" font-size="7" fill="#c084fc" font-weight="600" font-family="IBM Plex Sans">SP binds ↓</text>
+    </g>
+
+    <!-- ====== AMPA RECEPTOR ====== -->
+    <g id="ampa-receptor">
+      <rect x="480" y="316" width="70" height="30" rx="6" fill="#052e16" stroke="#22c55e" stroke-width="2.5"/>
+      <!-- Ion channel pore -->
+      <rect x="505" y="319" width="12" height="24" rx="3" fill="#0a3622" stroke="#4ade80" stroke-width="1" stroke-dasharray="2 1"/>
+      <text x="515" y="335" text-anchor="middle" font-size="10" fill="#bbf7d0" font-weight="700" font-family="IBM Plex Sans">AMPA</text>
+
+      <!-- Na+ flowing through AMPA -->
+      <circle cx="511" cy="324" r="3" fill="#38bdf8" opacity="0">
+        <animate attributeName="cy" values="318;345" dur="1s" repeatCount="indefinite"/>
+        <animate attributeName="opacity" values="0;1;1;0" dur="1s" repeatCount="indefinite"/>
+      </circle>
+      <text x="530" y="325" font-size="6" fill="#38bdf8" font-family="IBM Plex Sans">Na⁺↓</text>
+
+      <text x="515" y="385" text-anchor="middle" font-size="9" fill="#4ade80" font-weight="600" font-family="IBM Plex Sans">AMPA Receptor</text>
+      <text x="515" y="397" text-anchor="middle" font-size="7.5" fill="#86efac" font-family="IBM Plex Sans">(α-amino-3-hydroxy-5-methyl-</text>
+      <text x="515" y="408" text-anchor="middle" font-size="7.5" fill="#86efac" font-family="IBM Plex Sans">4-isoxazolepropionic acid)</text>
+      <text x="515" y="422" text-anchor="middle" font-size="7" fill="#22c55e" font-family="IBM Plex Sans">Ionotropic — ligand-gated</text>
+      <text x="515" y="435" text-anchor="middle" font-size="7" fill="#22c55e" font-family="IBM Plex Sans">Na⁺ influx → fast EPSP</text>
+      <text x="515" y="448" text-anchor="middle" font-size="7" fill="#22c55e" font-family="IBM Plex Sans">Rapid depolarization</text>
+
+      <text x="515" y="310" text-anchor="middle" font-size="7" fill="#4ade80" font-weight="600" font-family="IBM Plex Sans">Glu binds ↓</text>
+    </g>
+
+    <!-- ====== NMDA RECEPTOR ====== -->
+    <g id="nmda-receptor">
+      <rect x="640" y="316" width="70" height="30" rx="6" fill="#052e16" stroke="#16a34a" stroke-width="2.5"/>
+      <rect x="665" y="319" width="12" height="24" rx="3" fill="#0a3622" stroke="#86efac" stroke-width="1" stroke-dasharray="2 1"/>
+      <text x="675" y="335" text-anchor="middle" font-size="10" fill="#bbf7d0" font-weight="700" font-family="IBM Plex Sans">NMDA</text>
+
+      <!-- Mg²⁺ block / Ca²⁺ flow -->
+      <rect x="667" y="328" width="8" height="5" rx="1" fill="#6b7280" opacity="0.4"/>
+      <text x="690" y="333" font-size="5.5" fill="#9ca3af" font-family="IBM Plex Sans">Mg²⁺ block</text>
+      <text x="690" y="340" font-size="5.5" fill="#9ca3af" font-family="IBM Plex Sans">(removed at</text>
+      <text x="690" y="347" font-size="5.5" fill="#9ca3af" font-family="IBM Plex Sans">depol. ≈ −40mV)</text>
+
+      <text x="675" y="385" text-anchor="middle" font-size="9" fill="#4ade80" font-weight="600" font-family="IBM Plex Sans">NMDA Receptor</text>
+      <text x="675" y="397" text-anchor="middle" font-size="7.5" fill="#86efac" font-family="IBM Plex Sans">(N-methyl-D-aspartate)</text>
+      <text x="675" y="412" text-anchor="middle" font-size="7" fill="#22c55e" font-family="IBM Plex Sans">Ionotropic — ligand + voltage gated</text>
+      <text x="675" y="425" text-anchor="middle" font-size="7" fill="#22c55e" font-family="IBM Plex Sans">Ca²⁺ + Na⁺ influx → slow EPSP</text>
+      <text x="675" y="438" text-anchor="middle" font-size="7" fill="#22c55e" font-family="IBM Plex Sans">Requires Glu binding + depolarization</text>
+      <text x="675" y="451" text-anchor="middle" font-size="7" fill="#22c55e" font-family="IBM Plex Sans">Key for central sensitization /</text>
+      <text x="675" y="462" text-anchor="middle" font-size="7" fill="#22c55e" font-family="IBM Plex Sans">wind-up phenomenon</text>
+
+      <text x="675" y="310" text-anchor="middle" font-size="7" fill="#4ade80" font-weight="600" font-family="IBM Plex Sans">Glu + depol. ↓</text>
+    </g>
+
+    <!-- ====== POSTSYNAPTIC CELL BODY (2nd-order neuron) ====== -->
+    <rect x="100" y="480" width="660" height="110" rx="16" fill="#081c2e" stroke="#06b6d4" stroke-width="2"/>
+    <text x="430" y="505" text-anchor="middle" font-size="13" fill="#22d3ee" font-weight="700" font-family="IBM Plex Sans">2nd ORDER NEURON — Projection Neuron (Lamina I / V)</text>
+
+    <!-- Nucleus -->
+    <ellipse cx="430" cy="545" rx="40" ry="22" fill="#0c3547" stroke="#0ea5e9" stroke-width="1.5"/>
+    <text x="430" y="542" text-anchor="middle" font-size="8" fill="#7dd3fc" font-family="IBM Plex Sans">Nucleus</text>
+    <circle cx="430" cy="552" r="6" fill="#164e63" stroke="#22d3ee" stroke-width="0.8"/>
+    <text x="430" y="555" text-anchor="middle" font-size="5" fill="#67e8f9" font-family="IBM Plex Sans">n</text>
+
+    <!-- Dendrites going up to receptors -->
+    <line x1="285" y1="480" x2="285" y2="360" stroke="#06b6d4" stroke-width="2"/>
+    <line x1="515" y1="480" x2="515" y2="350" stroke="#06b6d4" stroke-width="2"/>
+    <line x1="675" y1="480" x2="675" y2="350" stroke="#06b6d4" stroke-width="2"/>
+    <line x1="285" y1="480" x2="430" y2="510" stroke="#06b6d4" stroke-width="1.5" opacity="0.5"/>
+    <line x1="515" y1="480" x2="430" y2="510" stroke="#06b6d4" stroke-width="1.5" opacity="0.5"/>
+    <line x1="675" y1="480" x2="430" y2="510" stroke="#06b6d4" stroke-width="1.5" opacity="0.5"/>
+
+    <!-- Axon output -->
+    <line x1="430" y1="570" x2="430" y2="600" stroke="#06b6d4" stroke-width="3"/>
+    <text x="430" y="620" text-anchor="middle" font-size="10" fill="#22d3ee" font-weight="600" font-family="IBM Plex Sans">↓ Axon decussates → Spinothalamic tract</text>
+
+    <!-- Summary text -->
+    <text x="150" y="528" font-size="7.5" fill="#64748b" font-family="IBM Plex Sans">• AMPA → fast Na⁺ EPSP (milliseconds)</text>
+    <text x="150" y="540" font-size="7.5" fill="#64748b" font-family="IBM Plex Sans">• NMDA → Ca²⁺ EPSP (wind-up, sensitization)</text>
+    <text x="150" y="552" font-size="7.5" fill="#64748b" font-family="IBM Plex Sans">• NK1 / SP → slow modulatory excitation</text>
+    <text x="150" y="564" font-size="7.5" fill="#64748b" font-family="IBM Plex Sans">• Combined → action potential in 2nd-order neuron</text>
+
+    <text x="560" y="530" font-size="7" fill="#475569" font-family="IBM Plex Sans">Cell type: Wide Dynamic Range (WDR)</text>
+    <text x="560" y="542" font-size="7" fill="#475569" font-family="IBM Plex Sans">or Nociceptive-Specific (NS) neuron</text>
+    <text x="560" y="554" font-size="7" fill="#475569" font-family="IBM Plex Sans">Located in Rexed Laminae I &amp; V</text>
+
+    <!-- Functional annotation box -->
+    <rect x="130" y="640" width="600" height="30" rx="6" fill="rgba(239,68,68,0.06)" stroke="#ef4444" stroke-width="0.8" stroke-dasharray="4 2"/>
+    <text x="430" y="656" text-anchor="middle" font-size="8.5" fill="#f87171" font-family="IBM Plex Sans">Glutamate provides the fast, primary excitatory drive  •  Substance P modulates intensity &amp; duration of pain transmission</text>
+
+    </svg>
+    <span class="zoom-hint">Click outside or press ✕ to close</span>
+  </div>
+</div>
+
+<!-- Legend -->
+<div class="legend">
+  <div class="legend-item"><div class="legend-swatch" style="background:#f59e0b"></div>Aδ Fiber / 1st-order neuron</div>
+  <div class="legend-item"><div class="legend-swatch" style="background:#38bdf8"></div>Na⁺ ion / channel</div>
+  <div class="legend-item"><div class="legend-swatch" style="background:#facc15"></div>Action potential</div>
+  <div class="legend-item"><div class="legend-swatch" style="background:#a855f7"></div>Substance P / NK1</div>
+  <div class="legend-item"><div class="legend-swatch" style="background:#22c55e"></div>Glutamate / AMPA-NMDA</div>
+  <div class="legend-item"><div class="legend-swatch" style="background:#06b6d4"></div>2nd-order neuron</div>
+  <div class="legend-item"><div class="legend-swatch" style="background:#ec4899"></div>Spinothalamic tract</div>
+  <div class="legend-item"><div class="legend-swatch" style="background:#6366f1"></div>Thalamocortical / Cortex</div>
+</div>
+
+<!-- Info cards -->
+<div class="info-panel">
+  <div class="info-card">
+    <h3 style="color:#ef4444">① Noxious Stimulus</h3>
+    <p>A nail penetrates the plantar skin, activating <strong>free nerve endings</strong> (nociceptors) of thinly myelinated <strong>Aδ fibers</strong>. These mediate <em>fast, sharp, well-localized</em> pain at 5–30 m/s.</p>
+  </div>
+  <div class="info-card">
+    <h3 style="color:#38bdf8">② Transduction</h3>
+    <p>Mechanical stimulus opens <strong>Nav1.7 / Nav1.8 channels</strong>. Na⁺ influx depolarizes the membrane past threshold (−55mV), generating an <strong>action potential</strong> that propagates via <em>saltatory conduction</em>.</p>
+  </div>
+  <div class="info-card">
+    <h3 style="color:#f59e0b">③ Dorsal Root Ganglion</h3>
+    <p>The <strong>1st-order</strong> pseudo-unipolar neuron cell body resides in the DRG. Its central process enters the spinal cord dorsal horn.</p>
+  </div>
+  <div class="info-card">
+    <h3 style="color:#06b6d4">④ Dorsal Horn Synapse <span style="font-size:0.7rem;color:#22d3ee">(click to zoom)</span></h3>
+    <p>In <strong>Laminae I & V</strong>, the 1st-order terminal releases:
+      <br><span class="nt-tag" style="background:#581c87;color:#e9d5ff">Substance P</span> → <strong>NK1 receptor</strong> (GPCR, slow modulatory)
+      <br><span class="nt-tag" style="background:#14532d;color:#bbf7d0">Glutamate</span> → <strong>AMPA</strong> (fast Na⁺ EPSP) + <strong>NMDA</strong> (Ca²⁺, wind-up)
+      <br>Together they excite the <strong>2nd-order projection neuron</strong>.</p>
+  </div>
+  <div class="info-card">
+    <h3 style="color:#ec4899">⑤ Decussation & Ascent</h3>
+    <p>The 2nd-order axon crosses at the <strong>anterior white commissure</strong> and ascends in the <strong>lateral spinothalamic tract</strong> (contralateral anterolateral system).</p>
+  </div>
+  <div class="info-card">
+    <h3 style="color:#ec4899">⑥ Thalamus</h3>
+    <p>Fibers synapse in the <strong>VPL nucleus</strong> on the <strong>3rd-order neuron</strong>, which relays somatosensory information from the body to the cortex.</p>
+  </div>
+  <div class="info-card">
+    <h3 style="color:#6366f1">⑦ Cortical Perception</h3>
+    <p>The 3rd-order neuron projects via the <strong>internal capsule</strong> to <strong>S1 (postcentral gyrus)</strong>, Brodmann 3,1,2. The <strong>homunculus</strong> maps the foot superiorly along the medial wall. The hand, lips, and tongue have disproportionately large representations.</p>
+  </div>
+</div>
+
+<script>
+  let playing = true;
+  function toggleAnim() {
+    playing = !playing;
+    const btn = document.getElementById('btnPlay');
+    const wrap = document.getElementById('canvasWrap');
+    if (playing) {
+      btn.textContent = '⏸ Pause';
+      btn.classList.add('active');
+      wrap.classList.remove('paused');
+    } else {
+      btn.textContent = '▶ Play';
+      btn.classList.remove('active');
+      wrap.classList.add('paused');
+    }
+  }
+  function openZoom() {
+    document.getElementById('zoomOverlay').classList.add('open');
+    document.body.style.overflow = 'hidden';
+  }
+  function closeZoom(e) {
+    document.getElementById('zoomOverlay').classList.remove('open');
+    document.body.style.overflow = '';
+    if(e) e.stopPropagation();
+  }
+  document.addEventListener('keydown', e => { if(e.key === 'Escape') closeZoom(); });
+</script>
+
+</body>
+</html>
